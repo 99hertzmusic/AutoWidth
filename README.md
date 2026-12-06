@@ -11,7 +11,7 @@ How it works (`Source/WidthEngine.h`):
 - **MONO BASS:** below the split (AUTO picks 80-160 Hz from the spectrum, or set it yourself), the side is removed. The split is linear phase: an FIR low-pass, run as a partitioned FFT convolution and subtracted from the delayed side. Above the split, each speaker's own sound is untouched. An IIR split would tilt it by about 1.5 dB in the low mids on wide mixes. Latency is constant: half the FIR plus one partition, about 11 ms.
 - **ORIGINAL** plays the dry sound at matched loudness, a fair A/B. **MONO** plays the fold-down.
 
-Free vs upgrade lives in `Source/Features.h` (`asw::gate`). Free: AMOUNT, AUTO split, MONO BASS, MONO, ORIGINAL. Upgrade: a manual split and HIGH END. The licence product id is `autowidth` (not on the server allowlist yet).
+Free vs upgrade lives in `Source/Features.h` (`asw::gate`). Free: AMOUNT, AUTO split, MONO BASS, MONO, ORIGINAL. Upgrade: a manual split and HIGH END. The licence product id is `autowidth`.
 
 Copyright (c) 2026 99 Hertz Limited
 
