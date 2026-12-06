@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.24)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
 
-project(AutoWidth VERSION 0.1.0)
+project(AutoWidth VERSION 1.0.0)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(AUTOWIDTH_COPY_PLUGIN_AFTER_BUILD "Copy built plugins into local plug-in folders" OFF)
