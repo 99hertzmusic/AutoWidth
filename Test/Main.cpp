@@ -1,6 +1,7 @@
 // AutoWidth offline tests (not shipped).
 //   AutoWidthTest <outdir> [only]          every test; UI snapshots go to <outdir>
 //   AutoWidthTest ui <outdir>              UI snapshots only
+//   AutoWidthTest promo3d <outdir> <mono.wav> <bpm>   the take for the Blender 3D promo (frames + audio + layout.json)
 //   AutoWidthTest render <in.wav> <out.wav> <amount %> [highEnd 0/1] [monoBass 0/1]   render a file (A/B material)
 // Real sources: AUTOWIDTH_SOURCES = a folder of WAVs (Splice / pack audio, never committed). Without it the tests
 // run on synthetic sources only.
@@ -9,6 +10,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "LicenceTests.h"
+#include "Promo3D.h"
 #include <atomic>
 #include <cstdio>
 #include <new>
@@ -502,11 +504,62 @@ static int renderFile (const juce::File& in, const juce::File& out, float amount
     return 0;
 }
 
+// ── 3D promo take (Blender): every change a real press or dial turn on the real editor ──
+//   AutoWidthTest promo3d <outdir> <mono.wav> <bpm>
+// A mono synth at AMOUNT 0; AMOUNT turned up (it gets wide); MONO (the fold is the dry mono); ORIGINAL A/B; tail.
+static int promo3dTake (char** argv)
+{
+    const juce::File od { juce::String (argv[2]) };
+    double rate = 48000.0;
+    auto src = promo3d::load (juce::File (juce::String::fromUTF8 (argv[3])), rate);
+    const double bpm = juce::String (argv[4]).getDoubleValue();
+    if (src.getNumSamples() == 0 || bpm <= 0.0) return 1;
+    SR = rate;
+    const double bar = 240.0 / bpm;
+    const double amtAt = 1.5 * bar, monoAt = 4.0 * bar, stereoAt = 5.0 * bar, origAt = 6.0 * bar, withAt = 7.0 * bar;
+    const double stopAt = 7.5 * bar, seconds = stopAt + 3.4;
+    const int len = (int) std::ceil ((seconds + 1.0) * rate);
+    auto input = promo3d::loopTo (src, len);
+
+    auto pp = makeProc (hz::LicenceInfo::pro, rate, 256);
+    auto& p = *pp;
+    setParam (p, "amount", 0.0f);
+    promo3d::Head head; head.bpm = bpm;
+    p.setPlayHead (&head);
+    // it has heard the sound once before the take starts (the analysis settles), like a host that's been playing
+    run (p, src, juce::jmin (src.getNumSamples(), (int) (4.0 * rate)), 256);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+
+    promo3d::Job job;
+    job.proc = &p; job.editor = ed.get(); job.input = &input; job.sr = rate; job.block = 256; job.bpm = bpm;
+    job.seconds = seconds; job.stopAt = stopAt;
+    job.accent = juce::Colour (0xff3cc8e8);
+    job.outDir = od;
+    auto* amount = promo3d::findKnob (*ed, p, "amount");
+    auto* mono = promo3d::find (*ed, "MONO");
+    auto* orig = promo3d::find (*ed, "ORIGINAL");
+    if (amount == nullptr || mono == nullptr || orig == nullptr) { std::printf ("promo3d: AMOUNT / MONO / ORIGINAL not found\n"); return 1; }
+    job.events.push_back ({ 0.0, nullptr, 0, 0, "A mono synth. AMOUNT at 0." });
+    job.events.push_back ({ amtAt, amount, 70.0, 1.4, "Turn AMOUNT up. It gets wide." });
+    job.events.push_back ({ monoAt, mono, 0, 0, "MONO: it folds back to the dry sound." });
+    job.events.push_back ({ stereoAt, mono, 0, 0, "Back to stereo." });
+    job.events.push_back ({ origAt, orig, 0, 0, "ORIGINAL: without it." });
+    job.events.push_back ({ withAt, orig, 0, 0, "With it. Same loudness, just wider." });
+    juce::int64 lastA = 0;
+    job.atBlock = [&] (juce::int64 pos)
+    {
+        head.ppq = (double) pos / rate * bpm / 60.0; head.samples = pos;
+        if (pos - lastA >= (juce::int64) (0.5 * rate)) { p.runAnalysisNow(); lastA = pos; }
+    };
+    return promo3d::run (job) ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     const juce::String mode = argc > 1 ? juce::String (argv[1]) : juce::String();
     const juce::File srcDir (hztest::env ("AUTOWIDTH_SOURCES").isNotEmpty() ? hztest::env ("AUTOWIDTH_SOURCES") : juce::String ("/nonexistent"));
+    if (mode == "promo3d" && argc > 4) return promo3dTake (argv);
     if (mode == "render" && argc > 4)
         return renderFile (juce::File (juce::String::fromUTF8 (argv[2])), juce::File (juce::String::fromUTF8 (argv[3])), (float) juce::String (argv[4]).getDoubleValue(),
                            argc > 5 && juce::String (argv[5]) == "1", ! (argc > 6 && juce::String (argv[6]) == "0"));
